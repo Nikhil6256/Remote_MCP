@@ -1,8 +1,9 @@
-
 from fastmcp import FastMCP
 import os
 import json
 import sqlite3
+import sys
+import tempfile
 import aiosqlite
 from datetime import datetime
 
@@ -12,7 +13,11 @@ from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-DB_PATH = os.path.join(BASE_DIR, "expenses.db")
+# Set EXPENSES_DB_PATH to choose the location yourself. Otherwise use the
+# project folder, or the temp folder when the project folder is read-only
+# (as it can be on a hosted server). Temp files are not permanent storage.
+DB_PATH = os.environ.get("EXPENSES_DB_PATH") or os.path.join(BASE_DIR, "expenses.db")
+FALLBACK_DB_PATH = os.path.join(tempfile.gettempdir(), "expenses.db")
 CATEGORIES_PATH = os.path.join(BASE_DIR, "categories.json")
 
 mcp = FastMCP("ExpenseTracker")
@@ -22,29 +27,37 @@ mcp = FastMCP("ExpenseTracker")
 # Database Initialization
 # --------------------------------------------------
 
-def init_db():
+def create_table(path: str):
+    conn = sqlite3.connect(path)
     try:
-        with sqlite3.connect(DB_PATH) as conn:
-            conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                amount REAL NOT NULL CHECK(amount >= 0),
+                category TEXT NOT NULL,
+                subcategory TEXT DEFAULT '',
+                note TEXT DEFAULT ''
+            )
+        """)
+        # Take a write lock so a read-only location fails here, not later
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE expenses SET id = id WHERE 0")
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+    finally:
+        conn.close()
 
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS expenses (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    date TEXT NOT NULL,
-                    amount REAL NOT NULL CHECK(amount >= 0),
-                    category TEXT NOT NULL,
-                    subcategory TEXT DEFAULT '',
-                    note TEXT DEFAULT ''
-                )
-            """)
 
-            conn.commit()
+def init_db():
+    global DB_PATH
 
-        print(f"Database initialized successfully: {DB_PATH}")
-
-    except sqlite3.Error as e:
-        print(f"Database initialization error: {e}")
-        raise
+    try:
+        create_table(DB_PATH)
+    except sqlite3.OperationalError as e:
+        print(f"Cannot write to {DB_PATH} ({e}); using {FALLBACK_DB_PATH}", file=sys.stderr)
+        DB_PATH = FALLBACK_DB_PATH
+        create_table(DB_PATH)
 
 
 # Initialize database
