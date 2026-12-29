@@ -1,0 +1,20 @@
+[project]
+name = "mcp-proj"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Nikhil6256", email = "182553411+Nikhil6256@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastmcp>=4.2.11",
+]
+
+[project.scripts]
+mcp-proj = "mcp_proj:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
